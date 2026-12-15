@@ -1,0 +1,13 @@
+# Test: log each status event, to see which status posts start workflows.
+name: status listener
+on:
+  status:
+permissions:
+  contents: read
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "context=${{ github.event.context }} state=${{ github.event.state }}"
+          echo "sender=${{ github.event.sender.login }} sha=${{ github.event.sha }}"
