@@ -1,0 +1,42 @@
+# Test: create (or update) a check run with GITHUB_TOKEN, separate from
+# this job's own check run. The job always exits 0.
+#   conclusion=in_progress  -> create an in-progress check run
+#   conclusion=success|failure|neutral -> create a completed check run
+#   update_id=<id>          -> PATCH that check run instead of creating one
+name: post check
+on:
+  workflow_dispatch:
+    inputs:
+      sha: {required: true}
+      conclusion: {required: true}
+      name: {required: false, default: mergeability-check}
+      update_id: {required: false, default: ""}
+permissions:
+  checks: write
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+          CONCLUSION: ${{ inputs.conclusion }}
+          NAME: ${{ inputs.name }}
+          UPDATE_ID: ${{ inputs.update_id }}
+          DETAILS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$CONCLUSION" = in_progress ]; then
+            fields=(-f status=in_progress)
+          else
+            fields=(-f status=completed -f conclusion="$CONCLUSION")
+          fi
+          fields+=(-f "output[title]=test: $CONCLUSION" -f "output[summary]=Posted by post-check.yml")
+          if [ -n "$UPDATE_ID" ]; then
+            gh api -X PATCH "repos/$REPO/check-runs/$UPDATE_ID" "${fields[@]}" \
+              --jq '{id, name, status, conclusion, app: .app.slug, app_id: .app.id, check_suite: .check_suite.id}'
+          else
+            gh api "repos/$REPO/check-runs" -f name="$NAME" -f head_sha="$SHA" \
+              -f details_url="$DETAILS_URL" "${fields[@]}" \
+              --jq '{id, name, status, conclusion, app: .app.slug, app_id: .app.id, check_suite: .check_suite.id}'
+          fi
