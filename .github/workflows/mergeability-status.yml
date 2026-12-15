@@ -1,0 +1,27 @@
+# Test: gate merges on a commit status posted with GITHUB_TOKEN.
+# The job always exits 0. The label picks the posted state.
+name: mergeability status
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  post-mergeability:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post mergeability status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          state=success
+          if echo "$LABELS" | grep -q '"gate-fail"'; then state=failure; fi
+          if echo "$LABELS" | grep -q '"gate-pending"'; then state=pending; fi
+          echo "Posting mergeability=$state on $SHA"
+          gh api "repos/$REPO/statuses/$SHA" -f state="$state" \
+            -f context=mergeability -f description="test gate: $state" \
+            --jq '{id, state, context, creator: .creator.login}'
